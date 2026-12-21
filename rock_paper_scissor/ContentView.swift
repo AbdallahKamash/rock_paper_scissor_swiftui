@@ -9,16 +9,25 @@ import SwiftUI
 
 // MARK: - Theme
 
-extension Color {
-    static let player = Color(red: 0.25, green: 0.9, blue: 1.0)
-    static let cpu = Color(red: 1.0, green: 0.3, blue: 0.62)
-    static let backdrop = Color(red: 0.02, green: 0.02, blue: 0.05)
+/// Three flat colours. The whole sheet flips when a round is decided:
+/// paper when you win, red when you lose.
+private struct Palette: Equatable {
+    var ground: Color
+    var ink: Color
+    var rival: Color
+
+    static let night = Color(red: 0.055, green: 0.055, blue: 0.06)
+    static let paper = Color(red: 0.95, green: 0.93, blue: 0.88)
+    static let red = Color(red: 1.0, green: 0.23, blue: 0.12)
+
+    static let base = Palette(ground: night, ink: paper, rival: red)
+    static let won = Palette(ground: paper, ink: night, rival: red)
+    static let lost = Palette(ground: red, ink: night, rival: night)
 }
 
-extension Font {
-    /// Heavy monospaced lettering that matches the dot-matrix display.
-    static func arcade(_ style: Font.TextStyle, weight: Font.Weight = .heavy) -> Font {
-        .system(style, design: .monospaced, weight: weight)
+private extension Font {
+    static func grotesk(_ size: CGFloat, bold: Bool = true, relativeTo style: Font.TextStyle = .body) -> Font {
+        .custom(bold ? "HelveticaNeue-Bold" : "HelveticaNeue-Medium", size: size, relativeTo: style)
     }
 }
 
@@ -26,6 +35,8 @@ extension Font {
 
 struct ContentView: View {
     @State private var game = GameModel()
+
+    private let margin: CGFloat = 20
 
     private var revealed: Bool {
         game.phase == .reveal || game.phase == .gameOver
@@ -35,44 +46,40 @@ struct ContentView: View {
         game.phase == .countdown || game.phase == .reveal
     }
 
-    var body: some View {
-        ZStack {
-            background
-
-            VStack(spacing: 12) {
-                scoreboard
-
-                figureLabel("CPU", color: .cpu)
-                DotFigureView(
-                    mode: revealed ? .shape(game.computerMove) : .shuffle,
-                    tint: .cpu,
-                    shattered: revealed && game.outcome == .win,
-                    sway: 1.7
-                )
-                .accessibilityElement()
-                .accessibilityLabel(revealed ? "Computer threw \(game.computerMove.name)" : "Computer is choosing")
-
-                display
-                    .frame(height: 64)
-
-                DotFigureView(
-                    mode: .shape(game.selection),
-                    tint: .player,
-                    shattered: revealed && game.outcome == .lose
-                )
-                .contentShape(Rectangle())
-                .gesture(swipe)
-                .accessibilityElement()
-                .accessibilityLabel("You are holding \(game.selection.name)")
-                figureLabel("YOU · \(game.selection.name.uppercased())", color: .player)
-
-                controls
-                    .frame(height: 118)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+    private var palette: Palette {
+        guard revealed else { return .base }
+        switch game.outcome {
+        case .win: return .won
+        case .lose: return .lost
+        default: return .base
         }
-        .animation(.snappy(duration: 0.3), value: game.phase)
+    }
+
+    var body: some View {
+        let p = palette
+        VStack(alignment: .leading, spacing: 0) {
+            rule(p, weight: 4)
+            header
+            rule(p)
+            scores(p)
+            rule(p)
+            arena(p)
+            rule(p)
+            headline
+            rule(p)
+            controls(p)
+                .frame(height: 116)
+            rule(p)
+            footnote
+        }
+        .padding(.horizontal, margin)
+        .padding(.vertical, 8)
+        .foregroundStyle(p.ink)
+        .background(p.ground.ignoresSafeArea())
+        .animation(.easeOut(duration: 0.18), value: p)
+        #if os(iOS)
+        .statusBarHidden()
+        #endif
         .sensoryFeedback(.impact(weight: .light), trigger: game.count)
         .sensoryFeedback(.impact(weight: .heavy), trigger: game.round)
         .sensoryFeedback(trigger: game.outcome) { _, new in
@@ -85,158 +92,186 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Pieces
+    // MARK: Grid pieces
 
-    private var background: some View {
-        ZStack {
-            Color.backdrop
-            RadialGradient(
-                colors: [Color.cpu.opacity(0.16), .clear],
-                center: .init(x: 0.5, y: 0.28), startRadius: 0, endRadius: 320
-            )
-            RadialGradient(
-                colors: [Color.player.opacity(0.16), .clear],
-                center: .init(x: 0.5, y: 0.68), startRadius: 0, endRadius: 320
-            )
-        }
-        .ignoresSafeArea()
+    private func rule(_ p: Palette, weight: CGFloat = 1) -> some View {
+        Rectangle().fill(p.ink).frame(height: weight)
     }
 
-    private var scoreboard: some View {
-        HStack {
-            scoreColumn("YOU", score: game.playerScore, color: .player, alignment: .leading)
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Rock Paper Scissors")
             Spacer()
-            VStack(spacing: 2) {
-                Text(game.round == 0 ? "BEST OF 3" : "ROUND \(game.round)")
-                    .font(.arcade(.headline))
-                    .contentTransition(.numericText())
-                Text("FIRST TO \(GameModel.winsNeeded)")
-                    .font(.arcade(.caption2, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            scoreColumn("CPU", score: game.computerScore, color: .cpu, alignment: .trailing)
+            Text("Best of three")
         }
-        .tracking(2)
-        .padding(.horizontal, 22)
-        .padding(.vertical, 14)
-        .background(.white.opacity(0.05), in: .rect(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.1)))
+        .font(.grotesk(13, relativeTo: .footnote))
+        .padding(.vertical, 9)
     }
 
-    private func scoreColumn(_ title: String, score: Int, color: Color, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 8) {
-            Text(title)
-                .font(.arcade(.subheadline))
+    private func scores(_ p: Palette) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            stat("You", "\(game.playerScore)", color: p.ink)
+            stat("Computer", "\(game.computerScore)", color: p.rival)
+            stat("Round", String(format: "%02d", max(game.round, 1)), color: p.ink)
+        }
+        .padding(.top, 9)
+        .padding(.bottom, 2)
+    }
+
+    private func stat(_ label: String, _ value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: -4) {
+            Text(label)
+                .font(.grotesk(13, bold: false, relativeTo: .footnote))
+            Text(value)
+                .font(.custom("HelveticaNeue-Bold", fixedSize: 64))
+                .tracking(-3)
                 .foregroundStyle(color)
-            HStack(spacing: 8) {
-                ForEach(0..<GameModel.winsNeeded, id: \.self) { i in
-                    Circle()
-                        .fill(i < score ? color : .white.opacity(0.12))
-                        .frame(width: 12, height: 12)
-                        .shadow(color: i < score ? color : .clear, radius: 5)
-                }
-            }
+                .contentTransition(.numericText())
+                .animation(.snappy, value: value)
         }
-        .animation(.bouncy, value: score)
-        .accessibilityElement()
-        .accessibilityLabel("\(title) score \(score)")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
-    private func figureLabel(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.arcade(.caption))
-            .tracking(3)
-            .foregroundStyle(color.opacity(0.8))
+    private func arena(_ p: Palette) -> some View {
+        HStack(spacing: 0) {
+            figureCell("You", detail: game.selection.name) {
+                DotFigureView(
+                    mode: .shape(game.selection),
+                    tint: p.ink,
+                    shattered: revealed && game.outcome == .lose
+                )
+                .contentShape(Rectangle())
+                .gesture(swipe)
+            }
+            .padding(.trailing, 12)
+            .accessibilityLabel("You are holding \(game.selection.name)")
+
+            Rectangle().fill(p.ink).frame(width: 1)
+
+            figureCell("Computer", detail: revealed ? game.computerMove.name : "?") {
+                DotFigureView(
+                    mode: revealed ? .shape(game.computerMove) : .shuffle,
+                    tint: p.rival,
+                    shattered: revealed && game.outcome == .win,
+                    sway: 1.7
+                )
+            }
+            .padding(.leading, 12)
+            .accessibilityLabel(revealed ? "Computer threw \(game.computerMove.name)" : "Computer is choosing")
+        }
     }
 
-    /// Dot-matrix readout between the two figures.
-    private var display: some View {
-        let (text, color): (String, Color) = switch game.phase {
-        case .idle: ("VS", .white)
-        case .countdown: ("\(game.count)", game.count == 1 ? .cpu : .white)
-        case .reveal, .gameOver:
+    private func figureCell(_ label: String, detail: String, @ViewBuilder figure: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                Spacer()
+                Text(detail)
+            }
+            .font(.grotesk(13, bold: false, relativeTo: .footnote))
+            .padding(.top, 9)
+            figure()
+        }
+        .accessibilityElement(children: .ignore)
+    }
+
+    /// One oversized word that carries the state of the game.
+    private var headline: some View {
+        let word = switch game.phase {
+        case .idle: "Ready?"
+        case .countdown: "\(game.count)"
+        case .reveal:
             switch game.outcome {
-            case .win: ("WIN", .player)
-            case .lose: ("LOSE", .cpu)
-            default: ("DRAW", .white)
+            case .win: "Win."
+            case .lose: "Lose."
+            default: "Draw."
             }
+        case .gameOver: game.playerWonMatch ? "You won." : "You lost."
         }
-        return DotText(text: text, color: color)
-            .id(text)
-            .transition(.scale(scale: 1.6).combined(with: .opacity))
-            .animation(.snappy(duration: 0.25), value: text)
+        return Text(word)
+            .font(.custom("HelveticaNeue-Bold", fixedSize: 128))
+            .tracking(-7)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .id(word)
+            .transition(.push(from: .bottom))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 124)
+            .clipped()
+            .animation(.snappy(duration: 0.22), value: word)
     }
 
     @ViewBuilder
-    private var controls: some View {
+    private func controls(_ p: Palette) -> some View {
         if inMatch {
-            VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    ForEach(Move.allCases) { move in
-                        pickButton(move)
+            HStack(spacing: 0) {
+                ForEach(Move.allCases) { move in
+                    if move != .rock {
+                        Rectangle().fill(p.ink).frame(width: 1)
                     }
+                    pickCell(move, p)
                 }
-                Text(game.phase == .reveal ? "LOCKED" : "SWIPE OR TAP · THROWS ON ZERO")
-                    .font(.arcade(.caption2, weight: .semibold))
-                    .tracking(2)
-                    .foregroundStyle(.secondary)
             }
-            .transition(.opacity)
         } else {
-            VStack(spacing: 10) {
-                if game.phase == .gameOver {
-                    Text(game.playerWonMatch ? "YOU TAKE THE MATCH" : "CPU TAKES THE MATCH")
-                        .font(.arcade(.subheadline))
-                        .tracking(2)
-                        .foregroundStyle(game.playerWonMatch ? Color.player : Color.cpu)
+            Button(action: game.start) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(game.phase == .gameOver ? "Again" : "Play")
+                    Spacer()
+                    Text("→")
                 }
-                Button(action: game.start) {
-                    Text(game.phase == .gameOver ? "PLAY AGAIN" : "PLAY")
-                        .font(.arcade(.title2, weight: .black))
-                        .tracking(6)
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, minHeight: 58)
-                        .background(Color.player, in: .rect(cornerRadius: 18))
-                        .shadow(color: Color.player.opacity(0.6), radius: 14)
-                }
-                .buttonStyle(.plain)
+                .font(.custom("HelveticaNeue-Bold", fixedSize: 56))
+                .tracking(-2)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(p.ground)
+                .background(p.ink)
             }
-            .transition(.opacity)
+            .buttonStyle(.plain)
+            .padding(.vertical, 8)
         }
     }
 
-    private func pickButton(_ move: Move) -> some View {
+    private func pickCell(_ move: Move, _ p: Palette) -> some View {
         let selected = game.selection == move
         return Button {
             game.select(move)
         } label: {
-            VStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(String(format: "%02d", move.rawValue + 1))
+                    .font(.grotesk(13, bold: false, relativeTo: .footnote))
                 DotFigureView(
                     mode: .shape(move),
-                    tint: selected ? .player : .white.opacity(0.55),
+                    tint: selected ? p.ground : p.ink,
                     stride: 3,
-                    dotSize: 1.8,
+                    dotSize: 2,
                     sway: Double(move.rawValue)
                 )
-                .frame(height: 56)
-                Text(move.name.uppercased())
-                    .font(.arcade(.caption2))
-                    .tracking(1)
-                    .foregroundStyle(selected ? Color.player : .secondary)
+                Text(move.name)
+                    .font(.grotesk(17, relativeTo: .body))
             }
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background(.white.opacity(selected ? 0.1 : 0.04), in: .rect(cornerRadius: 16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(selected ? Color.player : .white.opacity(0.1), lineWidth: selected ? 2 : 1)
-            )
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .foregroundStyle(selected ? p.ground : p.ink)
+            .background(selected ? p.ink : .clear)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(game.phase == .reveal)
         .accessibilityLabel(move.name)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var footnote: some View {
+        let text = switch game.phase {
+        case .idle: "Swipe your figure to choose. First to two wins."
+        case .countdown: "Swipe or tap to switch. You throw on zero."
+        case .reveal: "Locked."
+        case .gameOver: "Final score \(game.playerScore)–\(game.computerScore)."
+        }
+        return Text(text)
+            .font(.grotesk(13, bold: false, relativeTo: .footnote))
+            .padding(.top, 9)
     }
 
     /// Swipe across your figure to cycle rock → paper → scissors.

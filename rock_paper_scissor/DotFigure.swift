@@ -131,7 +131,7 @@ enum FigureMode: Equatable {
     case shuffle
 }
 
-/// Draws a figure as glowing dots in perspective, morphing whenever `mode`
+/// Draws a figure as flat dots in perspective, morphing whenever `mode`
 /// changes and bursting apart while `shattered` is true.
 struct DotFigureView: View {
     var mode: FigureMode
@@ -139,7 +139,7 @@ struct DotFigureView: View {
     var shattered = false
     /// Draw every n-th dot (used for the small picker figures).
     var stride = 1
-    var dotSize: CGFloat = 2.6
+    var dotSize: CGFloat = 3
     /// Offsets the idle sway so two figures don't move in lockstep.
     var sway = 0.0
 
@@ -155,7 +155,6 @@ struct DotFigureView: View {
                 draw(in: &context, size: size, at: timeline.date)
             }
         }
-        .shadow(color: tint.opacity(0.65), radius: 7)
         .onChange(of: mode) { old, _ in
             let now = Date()
             snapshot = points(for: old, at: now)
@@ -198,7 +197,8 @@ struct DotFigureView: View {
         let (sy, cy) = (sin(yaw), cos(yaw))
         let (sp, cp) = (sin(pitch), cos(pitch))
 
-        let scale = Double(min(size.width, size.height)) * 0.46
+        // figures are taller than wide, so let narrow cells use their height
+        let scale = Double(min(size.width * 0.58, size.height * 0.46))
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
 
         for i in Swift.stride(from: 0, to: pts.count, by: stride) {
@@ -224,56 +224,4 @@ struct DotFigureView: View {
             context.fill(Path(ellipseIn: rect), with: .color(tint.opacity(alpha)))
         }
     }
-}
-
-// MARK: - Dot-matrix text
-
-/// 5×7 dot-matrix lettering for the countdown and round results.
-struct DotText: View {
-    var text: String
-    var color: Color
-    var pitch: CGFloat = 8
-
-    var body: some View {
-        let chars = Array(text)
-        Canvas { context, _ in
-            for (ci, ch) in chars.enumerated() {
-                guard let rows = Self.glyphs[ch] else { continue }
-                for (r, row) in rows.enumerated() {
-                    for (c, px) in row.enumerated() {
-                        let rect = CGRect(
-                            x: CGFloat(ci * 6 + c) * pitch,
-                            y: CGFloat(r) * pitch,
-                            width: pitch * 0.7, height: pitch * 0.7
-                        )
-                        context.fill(
-                            Path(ellipseIn: rect),
-                            with: .color(color.opacity(px == "#" ? 1 : 0.09))
-                        )
-                    }
-                }
-            }
-        }
-        .frame(width: CGFloat(chars.count * 6 - 1) * pitch, height: 7 * pitch)
-        .shadow(color: color.opacity(0.7), radius: 6)
-        .accessibilityElement()
-        .accessibilityLabel(text)
-    }
-
-    private static let glyphs: [Character: [String]] = [
-        "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
-        "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
-        "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
-        "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-        "D": ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
-        "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
-        "I": [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
-        "L": ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
-        "N": ["#...#", "##..#", "#.#.#", "#.#.#", "#..##", "#...#", "#...#"],
-        "O": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
-        "R": ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
-        "S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
-        "V": ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
-        "W": ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
-    ]
 }
