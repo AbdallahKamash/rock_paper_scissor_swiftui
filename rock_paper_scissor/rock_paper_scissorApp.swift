@@ -12,6 +12,7 @@ struct rock_paper_scissorApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .preferredColorScheme(.dark)
         }
     }
 }

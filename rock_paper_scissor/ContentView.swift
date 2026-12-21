@@ -6,292 +6,250 @@
 //
 
 import SwiftUI
-internal import Combine
 
-struct ContentView: View {
-    // MARK: - Game Data
-    let moves = [(emoji: "🪨", name: "Rock"), (emoji: "📄", name: "Paper"), (emoji: "✂️", name: "Scissors")]
+// MARK: - Theme
 
-    // Game state
-    @State private var playerScore = 0
-    @State private var computerScore = 0
-    @State private var round = 0
-    @State private var isPlaying = false
+extension Color {
+    static let player = Color(red: 0.25, green: 0.9, blue: 1.0)
+    static let cpu = Color(red: 1.0, green: 0.3, blue: 0.62)
+    static let backdrop = Color(red: 0.02, green: 0.02, blue: 0.05)
+}
 
-    // current round choices
-    @State private var computerChoice = Int.random(in: 0...2)
-    @State private var playerChoice: Int? = nil
-
-    // timer
-    @State private var remainingSeconds = 3
-    @State private var timerActive = false
-    @State private var timerSubscription = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
-    // alerts
-    @State private var showGameOver = false
-    @State private var winnerText = ""
-
-    var body: some View {
-        ZStack {
-        VStack(spacing: 16) {
-            // Leaderboard
-            HStack {
-                leaderboardView
-            }
-            .padding(.top)
-            .padding(.horizontal)
-            
-            Spacer()
-            
-            // Current round info
-            VStack(spacing: 8) {
-                Text("Round \(round)")
-                    .font(.headline)
-                HStack(spacing: 12) {
-                    VStack {
-                        Text("You")
-                            .font(.caption)
-                        if let p = playerChoice {
-                            Text(moves[p].emoji)
-                                .font(.system(size: 48))
-                        } else {
-                            Text("—")
-                                .font(.system(size: 36))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    Spacer()
-                    VStack {
-                        Text("Computer")
-                            .font(.caption)
-                        if !timerActive || playerChoice != nil {
-                            Text(moves[computerChoice].emoji)
-                                .font(.system(size: 48))
-                        } else {
-                            Text("❓")
-                                .font(.system(size: 48))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
-                .padding(.horizontal, 40)
-            }
-            
-            // Timer and Play button
-            VStack(spacing: 12) {
-                    Text("Time: \(remainingSeconds)")
-                        .font(.title2.bold())
-                        .foregroundColor(remainingSeconds <= 1 ? .red : .primary).opacity(isPlaying ? 1 : 0)
-                
-            }
-            .padding(.top)
-            
-            Spacer()
-            
-            // Move buttons
-            HStack(spacing: 18) {
-                ForEach(0..<3) { idx in
-                    Button(action: { playerSelected(idx) }) {
-                        VStack {
-                            Text(moves[idx].emoji)
-                                .font(.system(size: 54))
-                            Text(moves[idx].name)
-                                .font(.caption)
-                        }
-                        .frame(minWidth: 90, minHeight: 90)
-                        .background(moveButtonBackground(idx: idx))
-                        .foregroundColor(moveButtonForeground(idx: idx))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16)
-                                .stroke(moveButtonBorder(idx: idx), lineWidth: 2)
-                        )
-                    }
-                    .disabled(!isPlaying)
-                }
-            }
-            .padding(.horizontal)
-            
-            Spacer()
-        }
-        .padding()
-        .onReceive(timerSubscription) { _ in
-            guard timerActive else { return }
-            if remainingSeconds > 0 {
-                remainingSeconds -= 1
-                if remainingSeconds == 0 {
-                    // timeout — pick random player choice and evaluate
-                    let randomPick = Int.random(in: 0...2)
-                    playerChoice = randomPick
-                    evaluateRound()
-                }
-            }
-        }
-        .alert(winnerText, isPresented: $showGameOver) {
-            Button("Play Again") { resetAll() }
-        } message: {
-            Text("Final Score — You: \(playerScore)  Computer: \(computerScore)")
-        }
-            if !isPlaying {
-                Color.black.opacity(0.4).ignoresSafeArea()
-                Button(action: startGame) {
-                    VStack {
-                        Text("Press to Play")
-                        Text("Best of 3 wins").font(.subheadline)
-                    }
-                        .font(.title2.bold())
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 28)
-                        .background(buttonBackground)
-                        .foregroundColor(buttonForeground)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .shadow(radius: 6)
-                }
-            }
-        }
-    }
-
-    // MARK: - Views for styling
-    private var leaderboardView: some View {
-        HStack(spacing: 20) {
-            VStack(alignment: .leading) {
-                Text("Leaderboard")
-                    .font(.caption.bold())
-                Text("You: \(playerScore)")
-                    .font(.title3.bold())
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing) {
-                Text("")
-                    .font(.caption)
-                Text("Computer: \(computerScore)")
-                    .font(.title3.bold())
-            }
-        }
-        .padding(.vertical)
-        .padding(.horizontal, 40)
-        .glassEffect()
-    }
-
-    // MARK: - Button style helpers
-    private var buttonBackground: some View {
-            return Color(.systemGray5).eraseToAnyView()
-    }
-
-    private var buttonForeground: Color {
-        return .primary
-    }
-
-    private func moveButtonBackground(idx: Int) -> some View {
-            return Color(.systemGray6).eraseToAnyView()
-    }
-
-    private func moveButtonForeground(idx: Int) -> Color {
-        return .primary
-
-    }
-
-    private func moveButtonBorder(idx: Int) -> Color {
-        return Color(.systemGray4)
-    }
-
-    private var leaderboardBackground: some View { Color(.systemGray5).eraseToAnyView()
-    }
-
-    // MARK: - Game flow
-    func startGame() {
-        resetRoundState()
-        playerScore = 0
-        computerScore = 0
-        round = 0
-        isPlaying = true
-        prepareNextRound()
-    }
-
-    func prepareNextRound() {
-        guard isPlaying else { return }
-        // new computer choice
-        computerChoice = Int.random(in: 0...2)
-        playerChoice = nil
-        remainingSeconds = 3
-        timerActive = true
-        round += 1
-    }
-
-    func playerSelected(_ idx: Int) {
-        guard isPlaying else { return }
-        // lock choice and evaluate
-        playerChoice = idx
-        evaluateRound()
-    }
-
-    func evaluateRound() {
-        // stop timer
-        timerActive = false
-
-        let player = playerChoice ?? Int.random(in: 0...2)
-        let computer = computerChoice
-
-        // 0 rock, 1 paper, 2 scissors
-        // player wins if (player - computer + 3) % 3 == 1
-        let outcome = (player - computer + 3) % 3
-        if outcome == 1 {
-            playerScore += 1
-        } else if outcome == 2 {
-            computerScore += 1
-        } // outcome == 0 is tie
-
-        // check for game over (first to 3)
-        if playerScore >= 3 || computerScore >= 3 || round >= 3 {
-            // if someone reached 3 they win; otherwise best of 3 decide
-            if playerScore > computerScore {
-                winnerText = "You win! 🎉"
-            } else if computerScore > playerScore {
-                winnerText = "Computer wins 😢"
-            } else {
-                winnerText = "It's a tie!"
-            }
-            isPlaying = false
-            showGameOver = true
-            showGameOverDelayed()
-            return
-        }
-
-        // continue next round after short delay so player sees result
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            prepareNextRound()
-        }
-    }
-
-    func resetRoundState() {
-        remainingSeconds = 3
-        timerActive = false
-    }
-
-    func resetAll() {
-        playerScore = 0
-        computerScore = 0
-        round = 0
-        isPlaying = false
-        playerChoice = nil
-        computerChoice = Int.random(in: 0...2)
-        remainingSeconds = 3
-        timerActive = false
-    }
-
-    func showGameOverDelayed() {
-        // small delay to allow UI to update before showing alert
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            showGameOver = true
-        }
+extension Font {
+    /// Heavy monospaced lettering that matches the dot-matrix display.
+    static func arcade(_ style: Font.TextStyle, weight: Font.Weight = .heavy) -> Font {
+        .system(style, design: .monospaced, weight: weight)
     }
 }
 
-// MARK: - Helpers to erase view type in computed properties
-private extension View {
-    func eraseToAnyView() -> AnyView { AnyView(self) }
+// MARK: - Screen
+
+struct ContentView: View {
+    @State private var game = GameModel()
+
+    private var revealed: Bool {
+        game.phase == .reveal || game.phase == .gameOver
+    }
+
+    private var inMatch: Bool {
+        game.phase == .countdown || game.phase == .reveal
+    }
+
+    var body: some View {
+        ZStack {
+            background
+
+            VStack(spacing: 12) {
+                scoreboard
+
+                figureLabel("CPU", color: .cpu)
+                DotFigureView(
+                    mode: revealed ? .shape(game.computerMove) : .shuffle,
+                    tint: .cpu,
+                    shattered: revealed && game.outcome == .win,
+                    sway: 1.7
+                )
+                .accessibilityElement()
+                .accessibilityLabel(revealed ? "Computer threw \(game.computerMove.name)" : "Computer is choosing")
+
+                display
+                    .frame(height: 64)
+
+                DotFigureView(
+                    mode: .shape(game.selection),
+                    tint: .player,
+                    shattered: revealed && game.outcome == .lose
+                )
+                .contentShape(Rectangle())
+                .gesture(swipe)
+                .accessibilityElement()
+                .accessibilityLabel("You are holding \(game.selection.name)")
+                figureLabel("YOU · \(game.selection.name.uppercased())", color: .player)
+
+                controls
+                    .frame(height: 118)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+        }
+        .animation(.snappy(duration: 0.3), value: game.phase)
+        .sensoryFeedback(.impact(weight: .light), trigger: game.count)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: game.round)
+        .sensoryFeedback(trigger: game.outcome) { _, new in
+            switch new {
+            case .win: .success
+            case .lose: .error
+            case .draw: .warning
+            case nil: nil
+            }
+        }
+    }
+
+    // MARK: Pieces
+
+    private var background: some View {
+        ZStack {
+            Color.backdrop
+            RadialGradient(
+                colors: [Color.cpu.opacity(0.16), .clear],
+                center: .init(x: 0.5, y: 0.28), startRadius: 0, endRadius: 320
+            )
+            RadialGradient(
+                colors: [Color.player.opacity(0.16), .clear],
+                center: .init(x: 0.5, y: 0.68), startRadius: 0, endRadius: 320
+            )
+        }
+        .ignoresSafeArea()
+    }
+
+    private var scoreboard: some View {
+        HStack {
+            scoreColumn("YOU", score: game.playerScore, color: .player, alignment: .leading)
+            Spacer()
+            VStack(spacing: 2) {
+                Text(game.round == 0 ? "BEST OF 3" : "ROUND \(game.round)")
+                    .font(.arcade(.headline))
+                    .contentTransition(.numericText())
+                Text("FIRST TO \(GameModel.winsNeeded)")
+                    .font(.arcade(.caption2, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            scoreColumn("CPU", score: game.computerScore, color: .cpu, alignment: .trailing)
+        }
+        .tracking(2)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
+        .background(.white.opacity(0.05), in: .rect(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.1)))
+    }
+
+    private func scoreColumn(_ title: String, score: Int, color: Color, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 8) {
+            Text(title)
+                .font(.arcade(.subheadline))
+                .foregroundStyle(color)
+            HStack(spacing: 8) {
+                ForEach(0..<GameModel.winsNeeded, id: \.self) { i in
+                    Circle()
+                        .fill(i < score ? color : .white.opacity(0.12))
+                        .frame(width: 12, height: 12)
+                        .shadow(color: i < score ? color : .clear, radius: 5)
+                }
+            }
+        }
+        .animation(.bouncy, value: score)
+        .accessibilityElement()
+        .accessibilityLabel("\(title) score \(score)")
+    }
+
+    private func figureLabel(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.arcade(.caption))
+            .tracking(3)
+            .foregroundStyle(color.opacity(0.8))
+    }
+
+    /// Dot-matrix readout between the two figures.
+    private var display: some View {
+        let (text, color): (String, Color) = switch game.phase {
+        case .idle: ("VS", .white)
+        case .countdown: ("\(game.count)", game.count == 1 ? .cpu : .white)
+        case .reveal, .gameOver:
+            switch game.outcome {
+            case .win: ("WIN", .player)
+            case .lose: ("LOSE", .cpu)
+            default: ("DRAW", .white)
+            }
+        }
+        return DotText(text: text, color: color)
+            .id(text)
+            .transition(.scale(scale: 1.6).combined(with: .opacity))
+            .animation(.snappy(duration: 0.25), value: text)
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        if inMatch {
+            VStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    ForEach(Move.allCases) { move in
+                        pickButton(move)
+                    }
+                }
+                Text(game.phase == .reveal ? "LOCKED" : "SWIPE OR TAP · THROWS ON ZERO")
+                    .font(.arcade(.caption2, weight: .semibold))
+                    .tracking(2)
+                    .foregroundStyle(.secondary)
+            }
+            .transition(.opacity)
+        } else {
+            VStack(spacing: 10) {
+                if game.phase == .gameOver {
+                    Text(game.playerWonMatch ? "YOU TAKE THE MATCH" : "CPU TAKES THE MATCH")
+                        .font(.arcade(.subheadline))
+                        .tracking(2)
+                        .foregroundStyle(game.playerWonMatch ? Color.player : Color.cpu)
+                }
+                Button(action: game.start) {
+                    Text(game.phase == .gameOver ? "PLAY AGAIN" : "PLAY")
+                        .font(.arcade(.title2, weight: .black))
+                        .tracking(6)
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .background(Color.player, in: .rect(cornerRadius: 18))
+                        .shadow(color: Color.player.opacity(0.6), radius: 14)
+                }
+                .buttonStyle(.plain)
+            }
+            .transition(.opacity)
+        }
+    }
+
+    private func pickButton(_ move: Move) -> some View {
+        let selected = game.selection == move
+        return Button {
+            game.select(move)
+        } label: {
+            VStack(spacing: 2) {
+                DotFigureView(
+                    mode: .shape(move),
+                    tint: selected ? .player : .white.opacity(0.55),
+                    stride: 3,
+                    dotSize: 1.8,
+                    sway: Double(move.rawValue)
+                )
+                .frame(height: 56)
+                Text(move.name.uppercased())
+                    .font(.arcade(.caption2))
+                    .tracking(1)
+                    .foregroundStyle(selected ? Color.player : .secondary)
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(.white.opacity(selected ? 0.1 : 0.04), in: .rect(cornerRadius: 16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(selected ? Color.player : .white.opacity(0.1), lineWidth: selected ? 2 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(game.phase == .reveal)
+        .accessibilityLabel(move.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Swipe across your figure to cycle rock → paper → scissors.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                if value.translation.width < -24 {
+                    game.select(game.selection.next)
+                } else if value.translation.width > 24 {
+                    game.select(game.selection.previous)
+                }
+            }
+    }
 }
 
 #Preview {
