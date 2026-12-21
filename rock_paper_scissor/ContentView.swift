@@ -165,7 +165,6 @@ struct ContentView: View {
                 FigureView(
                     mode: revealed ? .shape(game.computerMove) : .scattered,
                     tint: p.rival,
-                    shattered: revealed && game.outcome == .win,
                     sway: 1.7
                 )
             }
