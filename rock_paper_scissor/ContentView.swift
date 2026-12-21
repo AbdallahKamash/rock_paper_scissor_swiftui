@@ -146,9 +146,10 @@ struct ContentView: View {
 
     private func arena(_ p: Palette) -> some View {
         HStack(spacing: 0) {
-            figureCell("You", detail: game.selection.name) {
+            figureCell("You", detail: game.phase == .idle ? "?" : game.selection.name) {
                 FigureView(
-                    mode: .shape(game.selection),
+                    // loose dots on the start screen; they form your pick once you press Play
+                    mode: game.phase == .idle ? .scattered : .shape(game.selection),
                     tint: p.ink,
                     shattered: revealed && game.outcome == .lose
                 )
@@ -162,7 +163,7 @@ struct ContentView: View {
 
             figureCell("Computer", detail: revealed ? game.computerMove.name : "?") {
                 FigureView(
-                    mode: revealed ? .shape(game.computerMove) : .shuffle,
+                    mode: revealed ? .shape(game.computerMove) : .scattered,
                     tint: p.rival,
                     shattered: revealed && game.outcome == .win,
                     sway: 1.7
@@ -278,7 +279,7 @@ struct ContentView: View {
 
     private var footnote: some View {
         let text = switch game.phase {
-        case .idle: "Swipe your figure to choose. First to two wins."
+        case .idle: "Press play. First to two wins."
         case .countdown: "Swipe or tap to switch. You throw on zero."
         case .reveal: "Locked."
         case .gameOver: "Final score \(game.playerScore)–\(game.computerScore)."

@@ -58,13 +58,26 @@ enum DotShapes {
         }
     }
 
-    /// Rapidly cycles through all three figures (the computer "thinking").
-    static func shuffle(t: Double) -> [Dot] {
-        let step = t / 0.45
-        let k = Int(step.rounded(.down))
-        let f = step - Double(k)
-        let from = Move(rawValue: ((k % 3) + 3) % 3)!
-        return mix(dots(from, t: t), dots(from.next, t: t), smooth(f))
+    /// Loose dots drifting in a cloud, before they gather into a figure.
+    static func scattered(t: Double) -> [Dot] {
+        (0..<count).map { i in
+            let d = scatter[i]
+            let n = Double(i)
+            // cheap per-dot random numbers that stay the same every frame
+            let h1 = (sin(n * 12.9898) * 43758.5453).magnitude.truncatingRemainder(dividingBy: 1)
+            let h2 = (sin(n * 78.233) * 12543.123).magnitude.truncatingRemainder(dividingBy: 1)
+            let r = 0.2 + 0.62 * h1.squareRoot()
+            let drift = Point3(
+                sin(t * 0.9 + n * 1.7),
+                cos(t * 0.7 + n * 2.3),
+                sin(t * 0.8 + n * 0.9)
+            ) * 0.05
+            return Dot(
+                position: Point3(d.x * r, d.y * r * 1.35, d.z * r) + drift,
+                normal: d,
+                size: 0.3 + 0.5 * h2
+            )
+        }
     }
 
     static func mix(_ a: [Dot], _ b: [Dot], _ f: Double) -> [Dot] {
@@ -172,10 +185,11 @@ enum DotShapes {
 
 enum FigureMode: Equatable {
     case shape(Move)
-    case shuffle
+    /// Loose dots, not yet a figure.
+    case scattered
 }
 
-/// Draws a figure as flat halftone dots in perspective. The dots swarm into a
+/// Draws a figure as flat halftone dots in perspective. The dots gather into a
 /// new shape whenever `mode` changes and burst apart while `shattered` is true.
 struct FigureView: View {
     var mode: FigureMode
@@ -192,7 +206,7 @@ struct FigureView: View {
     @State private var morphStart = Date.distantPast
     @State private var shatterChange = Date.distantPast
 
-    private static let morphTime = 0.45
+    private static let morphTime = 0.6
     private static let light = simd_normalize(Point3(-0.5, 0.6, 0.6))
 
     var body: some View {
@@ -214,7 +228,7 @@ struct FigureView: View {
     private func target(_ mode: FigureMode, _ t: Double) -> [Dot] {
         switch mode {
         case .shape(let move): DotShapes.dots(move, t: t)
-        case .shuffle: DotShapes.shuffle(t: t)
+        case .scattered: DotShapes.scattered(t: t)
         }
     }
 

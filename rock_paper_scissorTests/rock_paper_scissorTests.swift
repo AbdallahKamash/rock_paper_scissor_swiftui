@@ -38,6 +38,6 @@ struct rock_paper_scissorTests {
         for move in Move.allCases {
             #expect(DotShapes.dots(move, t: 0).count == DotShapes.count)
         }
-        #expect(DotShapes.shuffle(t: 1.23).count == DotShapes.count)
+        #expect(DotShapes.scattered(t: 1.23).count == DotShapes.count)
     }
 }
