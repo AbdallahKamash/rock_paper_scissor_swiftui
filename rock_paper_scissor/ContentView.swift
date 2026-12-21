@@ -94,6 +94,18 @@ struct ContentView: View {
 
     // MARK: Grid pieces
 
+    /// Tightens letter-spacing everywhere except after the last glyph.
+    /// Negative tracking on the final character shrinks the text's bounds
+    /// and cuts its right edge off.
+    private func tight(_ string: String, _ kern: CGFloat) -> AttributedString {
+        var text = AttributedString(string)
+        text.kern = kern
+        if let last = text.characters.indices.last {
+            text[last...].kern = 0
+        }
+        return text
+    }
+
     private func rule(_ p: Palette, weight: CGFloat = 1) -> some View {
         Rectangle().fill(p.ink).frame(height: weight)
     }
@@ -122,9 +134,8 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: -4) {
             Text(label)
                 .font(.grotesk(13, bold: false, relativeTo: .footnote))
-            Text(value)
+            Text(tight(value, -3))
                 .font(.custom("HelveticaNeue-Bold", fixedSize: 64))
-                .tracking(-3)
                 .foregroundStyle(color)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: value)
@@ -136,7 +147,7 @@ struct ContentView: View {
     private func arena(_ p: Palette) -> some View {
         HStack(spacing: 0) {
             figureCell("You", detail: game.selection.name) {
-                DotFigureView(
+                FigureView(
                     mode: .shape(game.selection),
                     tint: p.ink,
                     shattered: revealed && game.outcome == .lose
@@ -150,7 +161,7 @@ struct ContentView: View {
             Rectangle().fill(p.ink).frame(width: 1)
 
             figureCell("Computer", detail: revealed ? game.computerMove.name : "?") {
-                DotFigureView(
+                FigureView(
                     mode: revealed ? .shape(game.computerMove) : .shuffle,
                     tint: p.rival,
                     shattered: revealed && game.outcome == .win,
@@ -189,15 +200,18 @@ struct ContentView: View {
             }
         case .gameOver: game.playerWonMatch ? "You won." : "You lost."
         }
-        return Text(word)
-            .font(.custom("HelveticaNeue-Bold", fixedSize: 128))
-            .tracking(-7)
-            .lineLimit(1)
-            .minimumScaleFactor(0.4)
-            .id(word)
-            .transition(.push(from: .bottom))
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // The word sits in an overlay so the push transition is clipped to
+        // this row and never slides over the rules above and below.
+        return Color.clear
             .frame(height: 124)
+            .overlay(alignment: .leading) {
+                Text(tight(word, -7))
+                    .font(.custom("HelveticaNeue-Bold", fixedSize: 128))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .id(word)
+                    .transition(.push(from: .bottom))
+            }
             .clipped()
             .animation(.snappy(duration: 0.22), value: word)
     }
@@ -240,11 +254,11 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(String(format: "%02d", move.rawValue + 1))
                     .font(.grotesk(13, bold: false, relativeTo: .footnote))
-                DotFigureView(
+                FigureView(
                     mode: .shape(move),
                     tint: selected ? p.ground : p.ink,
                     stride: 3,
-                    dotSize: 2,
+                    dotSize: 3,
                     sway: Double(move.rawValue)
                 )
                 Text(move.name)

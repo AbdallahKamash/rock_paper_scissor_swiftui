@@ -36,7 +36,7 @@ struct rock_paper_scissorTests {
 
     @Test func everyFigureHasTheSameDotCount() {
         for move in Move.allCases {
-            #expect(DotShapes.points(move, t: 0).count == DotShapes.count)
+            #expect(DotShapes.dots(move, t: 0).count == DotShapes.count)
         }
         #expect(DotShapes.shuffle(t: 1.23).count == DotShapes.count)
     }
